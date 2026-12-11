@@ -165,3 +165,42 @@ Für einen neuen Server außerdem die **alte `.env`** (wegen `ENCRYPTION_KEY`) w
 - Das Programm selbst lauscht nur im internen Docker-Netz; von außen ist nur Caddy (HTTPS) erreichbar.
 - Protokolle: `docker compose logs app`, `docker compose logs worker`.
 - Löschfristen: Rechnungen 8 Jahre, Bücher 10 Jahre (GoBD) – Firmen erst danach endgültig löschen.
+
+## 3. NAS im Heimnetz (UGREEN DH2300, ohne Docker)
+
+Das Programm läuft auf dem NAS als systemd-Dienst `buchhaltung` (startet nach jedem NAS-Neustart von selbst) unter
+`https://192.168.8.224:8443`, nur im Heimnetz. Der DH2300 hat einen **ARM-Prozessor** (Rockchip RK3576, kein AMD/Intel) –
+das Programm ist reines Python und läuft dort unverändert; es muss nichts für den Prozessor angepasst werden.
+
+- Programm, `.env` und Daten: `/volume1/buchhaltung-server/programm` (nicht als Netzlaufwerk freigegeben)
+- eigenes Python 3.13: `/opt/buchhaltung`; Reparatur nach einem UGOS-Update: `sudo bash /opt/buchhaltung/einrichten.sh`
+- Sicherungen vor jedem Update: `/volume1/buchhaltung-server/update-sicherungen` (die letzten 5)
+
+### Update einspielen
+Einmalig: SSH auf dem NAS einschalten (UGOS: Systemsteuerung → Terminal → SSH) und prüfen, dass auf dem Windows-Rechner
+`ssh` funktioniert (in PowerShell `ssh IHR-NAS-BENUTZER@192.168.8.224`).
+
+Bei jedem Update in **PowerShell im Programmordner** (`E:\Programme\Buchhaltung\Clean Version`):
+```powershell
+.\deploy\nas-hochladen.ps1 -Server IHR-NAS-BENUTZER@192.168.8.224
+```
+Es fragt nach dem NAS-Passwort (zweimal: Anmeldung und `sudo`). Das Skript lädt nur die Programmdateien hoch (nie `.env`
+oder Daten) und erledigt auf dem NAS alles Weitere (`deploy/nas-update.sh`): Programm anhalten → Sicherung von Programm,
+`.env` und Daten → neue Dateien einspielen → fehlende Python-Pakete nachinstallieren → Datenbank anpassen → starten →
+prüfen, ob es antwortet. Klappt einer der Schritte nicht, holt es **automatisch den alten Stand** zurück.
+Nach dem Update im Browser neu anmelden.
+
+### Update rückgängig machen
+Fällt erst später ein Fehler auf, auf dem NAS (`ssh IHR-NAS-BENUTZER@192.168.8.224`):
+```sh
+sudo bash /volume1/buchhaltung-server/programm/deploy/nas-update.sh zurueck
+```
+Das holt Programm **und Daten** vom Stand direkt vor dem letzten Update zurück – was seitdem erfasst wurde, geht verloren
+(das Skript fragt deshalb nach).
+
+### Nützliche Befehle auf dem NAS
+```sh
+sudo systemctl status buchhaltung        # läuft es?
+sudo systemctl restart buchhaltung       # neu starten
+sudo journalctl -u buchhaltung -n 50     # letzte Meldungen (bei Fehlern)
+```
