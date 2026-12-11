@@ -22,6 +22,12 @@ Diese Datei enthält nur die Arbeitsregeln und wird bei Struktur- oder Konzeptä
   Schlüssel mit Aussperr-Schutz, fail2ban, unattended-upgrades). Skripte immer mit LF-Zeilenenden (Upload wandelt um).
   Tests `tests/test_server_haertung.py` (wertet die Compose-Datei mit `docker compose config` aus). Die komplette Testsuite läuft auch gegen
   PostgreSQL (28.10.2026 grün); das Docker-Paket selbst ist noch nicht auf einem echten Server gelaufen.
+- **NAS-Betrieb** (seit Dez. 2026, ohne Docker): UGREEN DH2300 (ARM/RK3576), systemd-Dienst `buchhaltung`, Programm + `.env` +
+  Daten in `/volume1/buchhaltung-server/programm`, eigenes Python in `/opt/buchhaltung`, uvicorn-HTTPS auf Port 8443 (nur
+  Heimnetz). Update vom Windows-Rechner: `deploy\nas-hochladen.ps1 -Server BENUTZER@IP` → `deploy/nas-update.sh` (liest Ordner/
+  Benutzer/Python aus dem Dienst; anhalten, Sicherung nach `../update-sicherungen`, einspielen, pip, alembic/tresor/neustart,
+  starten, `/health` prüfen, sonst Rückfall; `zurueck` holt den Stand vor dem letzten Update). Tests `tests/test_nas_update.py`.
+  Anleitung: `BETRIEB.md` Abschnitt 3.
 - **GitHub + Installer** (seit 25.11.2026): `Clean Version` ist ein Git-Repository, Ziel `github.com/Fwlho/-buchhaltung`
   (Zweig `main`, öffentlich). `.gitignore` schließt `data*/`, `.env`, `.venv`, `.claude/`, `SICHERHEITSPRUEFUNG.md`,
   `PRUEFBERICHT.md` aus – vor jedem Push prüfen, dass keine Daten/Schlüssel dabei sind. CleanVersion1 (Echtdaten) nie
