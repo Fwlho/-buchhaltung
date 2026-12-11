@@ -71,9 +71,9 @@ def test_admin_bereiche_nach_5_minuten_gesperrt(client, db):
     assert 'content="1805;' in client.get("/rechnungen").text          # normale Seiten: 30 Minuten
     _age_sessions(db, admin_until=utcnow() - timedelta(seconds=1))
     r = client.get("/abgelaufen?weiter=/einstellungen/firma&bereich=admin", follow_redirects=False)
-    assert r.headers["location"].startswith("/admin-passwort?weiter=%2Feinstellungen%2Ffirma")
+    assert r.headers["location"].startswith("/admin-freigabe?weiter=%2Feinstellungen%2Ffirma")
     r = client.get("/einstellungen/firma", follow_redirects=False)
-    assert r.headers["location"].startswith("/admin-passwort")
+    assert r.headers["location"].startswith("/admin-freigabe")
     assert client.get("/rechnungen", follow_redirects=False).status_code == 200   # nur Admin-Bereiche gesperrt
 
 

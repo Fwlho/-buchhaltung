@@ -5,7 +5,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import delete
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.config import get_settings
 from app.database import get_db
@@ -102,8 +102,6 @@ def change_password(
     if not verify_password(user.password_hash, old_password):
         errors["old_password"] = "Das bisherige Passwort ist falsch."
     problem = password_problem(password, password2)
-    if not problem and admin_freigabe.check(user, password):
-        problem = "Das Anmelde-Passwort muss sich vom Admin-Passwort unterscheiden."
     if problem:
         errors["password"] = problem
     if errors:
@@ -121,7 +119,8 @@ def change_password(
 def _account(request: Request, user: User, status_code: int = 200, **extra):
     return render(request, "konto.html", status_code=status_code, errors=extra.pop("errors", {}),
                   totp_on=totp.enabled(user), totp_required=get_settings().totp_required,
-                  totp_rest=len(user.totp_recovery or []), **extra)
+                  totp_rest=len(user.totp_recovery or []), admin_possible=admin_freigabe.may_unlock(object_session(user), user),
+                  admin_open=admin_freigabe.is_unlocked(request.state.session), **extra)
 
 
 @router.post("/konto/app/einrichten")
@@ -186,36 +185,3 @@ def app_disable(request: Request, password: str = Form(""), code: str = Form("")
               ip=anmeldung.client_ip(request))
     db.commit()
     return redirect("/konto", "Die Authenticator-App ist abgeschaltet – die Anmeldung läuft wieder mit Code per E-Mail.")
-
-
-@router.post("/konto/admin-passwort")
-def change_admin_password(
-    request: Request,
-    old_admin_password: str = Form(""),
-    admin_password: str = Form(""),
-    admin_password2: str = Form(""),
-    user: User = Depends(require_user),
-    db: Session = Depends(get_db),
-):
-    if not admin_freigabe.has_password(user):
-        return redirect(f"{admin_freigabe.PAGE}?weiter=/konto")
-    errors = {}
-    if admin_freigabe.lock_remaining(db, user):
-        errors["old_admin_password"] = "Zu viele Fehlversuche. Bitte später erneut versuchen."
-    elif not admin_freigabe.check(user, old_admin_password):
-        if admin_freigabe.register_failure(db, user):
-            audit.log(db, action="admin_passwort_gesperrt", entity="benutzer", entity_id=user.id, user_id=user.id,
-                      ip=anmeldung.client_ip(request))
-        db.commit()
-        errors["old_admin_password"] = "Das bisherige Admin-Passwort ist falsch."
-    problem = admin_freigabe.new_password_problem(user, admin_password, admin_password2)
-    if problem:
-        errors["admin_password"] = problem
-    if errors:
-        return _account(request, user, 400, errors=errors)
-    admin_freigabe.clear_failures(db, user)
-    admin_freigabe.set_password(db, user, admin_password, keep_session=request.state.session)
-    audit.log(db, action="admin_passwort_geaendert", entity="benutzer", entity_id=user.id, user_id=user.id,
-              ip=anmeldung.client_ip(request))
-    db.commit()
-    return redirect("/konto", "Ihr Admin-Passwort wurde geändert. Freigaben in anderen Anmeldungen wurden beendet.")

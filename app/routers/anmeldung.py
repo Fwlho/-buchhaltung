@@ -1,4 +1,7 @@
-"""Login (Passwort + Bestätigungscode per E-Mail) und Logout."""
+"""Login (Passwort + Code aus der Authenticator-App oder per E-Mail) und Logout.
+
+Mit eingerichteter App ist sie Standard; auf der Code-Seite lässt sich auf E-Mail wechseln und zurück
+(``?methode=email|app``, app/services/zweiter_faktor.py). Ohne App immer E-Mail."""
 from fastapi import APIRouter, Depends, Form, Request
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -8,6 +11,7 @@ from app.deps import current_session, public
 from app.models import User, UserSession
 from app.services import anmeldung as svc
 from app.services import audit, totp
+from app.services import zweiter_faktor as faktor
 from app.templating import redirect, render
 
 router = APIRouter()
@@ -31,7 +35,7 @@ def login_form(request: Request, db: Session = Depends(get_db)):
 @router.get("/abgelaufen", dependencies=[Depends(public)])
 def expired(request: Request, weiter: str = "/", bereich: str = "", db: Session = Depends(get_db)):
     """Ziel des automatischen Neuladens nach Ablauf der Zeit (``base.html``). Prüft OHNE die Sitzung zu
-    verlängern: abgelaufen -> Anmeldung bzw. Admin-Passwort; sonst (Aktivität in einem anderen Fenster) zurück."""
+    verlängern: abgelaufen -> Anmeldung bzw. Admin-Freigabe; sonst (Aktivität in einem anderen Fenster) zurück."""
     from app.services import admin_freigabe
 
     target = admin_freigabe.safe_next(weiter)
@@ -89,29 +93,34 @@ def login_submit(
     return response
 
 
+def _code_page(request: Request, user: User, method: str, status_code: int = 200, **extra):
+    return render(request, "login_code.html", status_code=status_code, email=user.email, methode=method,
+                  app_mode=method == faktor.APP, can_switch=len(faktor.methods(user)) > 1, **extra)
+
+
 @router.get("/login/code", dependencies=[Depends(public)])
-def code_form(request: Request, db: Session = Depends(get_db)):
+def code_form(request: Request, methode: str = "", db: Session = Depends(get_db)):
     user = _pending_user(request, db)
     if user is None:
         return redirect("/login")
-    return render(request, "login_code.html", email=user.email, app_mode=totp.enabled(user))
+    return _code_page(request, user, faktor.choose(user, methode))
 
 
 @router.post("/login/code", dependencies=[Depends(public)])
-def code_submit(request: Request, code: str = Form(""), db: Session = Depends(get_db)):
+def code_submit(request: Request, code: str = Form(""), methode: str = Form(""), db: Session = Depends(get_db)):
     user = _pending_user(request, db)
     if user is None:
         return redirect("/login", "Die Anmeldung ist abgelaufen. Bitte erneut anmelden.", "fehler")
-    app_mode = totp.enabled(user)
-    ok, message = totp.check(db, user, code) if app_mode else svc.check_login_code(db, user, code)
+    method = faktor.choose(user, methode)
+    ok, message = faktor.check(db, user, method, code)
     if not ok:
         db.commit()
-        return render(request, "login_code.html", status_code=401, email=user.email, error=message,
-                      app_mode=app_mode)
+        return _code_page(request, user, method, status_code=401, error=message)
 
     svc.end_session(db, request.cookies.get(svc.SESSION_COOKIE))
     token = svc.complete_login(db, user, request)
-    audit.log(db, action="login", entity="benutzer", entity_id=user.id, user_id=user.id, ip=svc.client_ip(request))
+    audit.log(db, action="login", entity="benutzer", entity_id=user.id, user_id=user.id, ip=svc.client_ip(request),
+              changes={"verfahren": method})
     db.commit()
     response = redirect("/", message or None, "hinweis") if message else redirect("/")
     svc.set_session_cookie(response, token)
@@ -120,15 +129,14 @@ def code_submit(request: Request, code: str = Form(""), db: Session = Depends(ge
 
 @router.post("/login/code/neu", dependencies=[Depends(public)])
 def code_resend(request: Request, db: Session = Depends(get_db)):
+    """Code per E-Mail (neu) senden – auch als Wechsel von der Authenticator-App zur E-Mail."""
     user = _pending_user(request, db)
     if user is None:
         return redirect("/login")
-    if totp.enabled(user):
-        return redirect("/login/code", "Mit eingerichteter Authenticator-App gibt es keinen Code per E-Mail – "
-                                       "bei verlorenem Handy einen Notfall-Code verwenden.", "hinweis")
     status, message = svc.send_login_code(db, user)
     db.commit()
-    return redirect("/login/code", message, {"gesendet": "ok", "wartezeit": "hinweis"}.get(status, "fehler"))
+    return redirect(f"/login/code?methode={faktor.EMAIL}", message,
+                    {"gesendet": "ok", "wartezeit": "hinweis"}.get(status, "fehler"))
 
 
 @router.post("/logout", dependencies=[Depends(public)])

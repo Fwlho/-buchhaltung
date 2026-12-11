@@ -94,10 +94,15 @@ Module: `dashboard`, `rechnungen_eingang`, `rechnungen_ausgang`, `pruefbereich`,
 Neue Benutzer: Einladung per Link (zeitlich begrenzt) durch Inhaber. Das bisherige
 Vier-Augen-Prinzip (Freischaltcode durch IT) entfällt bzw. wird durch die Einladung ersetzt.
 
-**Admin-Passwort (entschieden 29.10.2026):** Einstellungen (inkl. Datensicherung), Benutzerverwaltung und
-Firmenverwaltung verlangen zusätzlich ein **persönliches zweites Passwort** je Person (anders als das
-Anmelde-Passwort). Die Freigabe gilt je Anmeldung und endet nach 15 Minuten ohne Nutzung eines Admin-Bereichs.
-Vergessen → neues mit E-Mail-Code + Anmelde-Passwort. Während der ersten Einrichtung noch nicht nötig.
+**Admin-Freigabe (entschieden 11.12.2026, ersetzt das Admin-Passwort vom 29.10.2026):** Einstellungen (inkl.
+Datensicherung), Benutzerverwaltung und Firmenverwaltung sind **nur für Inhaber** (bzw. den Plattform-Admin)
+zugänglich – Mitarbeiter, Buchhaltung und Steuerberater sehen sie nie, auch nicht per Einzelrecht. Freigabe mit dem
+**eigenen Anmelde-Passwort + Code aus der Authenticator-App oder per E-Mail**, kein zweites Passwort. Die Freigabe
+gilt je Anmeldung und endet nach 5 Minuten ohne Nutzung eines Admin-Bereichs. Während der ersten Einrichtung noch
+nicht nötig.
+
+**Zweiter Faktor bei der Anmeldung (entschieden 11.12.2026):** Mit eingerichteter Authenticator-App ist sie Standard,
+man kann aber auf der Code-Seite auf „Code per E-Mail“ wechseln (und zurück). Ohne App immer E-Mail.
 
 **Zugriffsmatrix (entschieden 29.10.2026):** Seite mit allen Personen der Firma × Bereichen und Sonderrechten,
 direkt bearbeitbar (Inhaber fest mit allen Rechten; niemand vergibt mehr, als er selbst hat).

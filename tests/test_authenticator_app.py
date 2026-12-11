@@ -74,8 +74,8 @@ def test_anmeldung_mit_app_statt_email(client, db, outbox):
     ersteinrichtung(client)
     secret, codes = _setup_app(client, db)
     c, r = _login_password()
-    assert "Authenticator-App" in r.text and outbox == []            # KEIN Code per E-Mail
-    assert "Neuen Code anfordern" not in r.text
+    assert "Authenticator-App" in r.text and outbox == []            # Standard App: kein Code per E-Mail
+    assert "Neuen Code anfordern" not in r.text and "Stattdessen Code per E-Mail senden" in r.text
     step = totp.current_step()
     r = post(c, "/login/code", {"code": totp.code_at(secret, step + 1)})
     assert r.status_code == 200 and "Abmelden" in r.text              # angemeldet
@@ -89,7 +89,6 @@ def test_anmeldung_mit_app_statt_email(client, db, outbox):
     assert "Notfall-Code verwendet – noch 7 übrig" in r.text
     c3, _ = _login_password()
     assert post(c3, "/login/code", {"code": codes[0]}).status_code == 401
-    assert "keinen Code per E-Mail" in post(c3, "/login/code/neu").text
     assert outbox == []
 
 

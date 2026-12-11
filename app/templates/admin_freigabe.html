@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Admin-Freigabe{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Admin-Freigabe</h1>
+  <p>Einstellungen, Benutzerverwaltung, Datensicherung und Firmenverwaltung sind zusätzlich geschützt.
+     Bitte bestätigen Sie mit Ihrem <strong>Anmelde-Passwort</strong> und
+     {% if app_mode %}dem Code aus Ihrer <strong>Authenticator-App</strong>{% else %}einem <strong>Code per E-Mail</strong>{% endif %}.
+     Die Freigabe gilt für diese Anmeldung und endet nach 5 Minuten ohne Nutzung eines Admin-Bereichs.</p>
+  {% if not app_mode %}<p class="help">Noch keinen Code erhalten? Unten auf „Code per E-Mail senden“ klicken.</p>{% endif %}
+  {% if verworfen %}<div class="notice fehler">Die Freigabe war abgelaufen – Ihre letzte Eingabe wurde nicht gespeichert. Bitte nach der Freigabe erneut eingeben.</div>{% endif %}
+  <form method="post" action="/admin-freigabe" novalidate>
+    {{ csrf_input }}
+    <input type="hidden" name="weiter" value="{{ weiter }}">
+    <input type="hidden" name="methode" value="{{ methode }}">
+    <div class="field {% if errors.password %}has-error{% endif %}">
+      <label for="password">Anmelde-Passwort</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+      {% if errors.password %}<p class="error">{{ errors.password }}</p>{% endif %}
+    </div>
+    <div class="field {% if errors.code %}has-error{% endif %}">
+      <label for="code">{% if app_mode %}Code aus der Authenticator-App (oder Notfall-Code){% else %}Code aus der E-Mail an {{ email }}{% endif %}</label>
+      <input type="text" id="code" name="code" {% if not app_mode %}inputmode="numeric" pattern="[0-9 ]*" maxlength="7"{% else %}maxlength="12"{% endif %}
+             autocomplete="one-time-code" class="code-input" required>
+      {% if errors.code %}<p class="error">{{ errors.code }}</p>{% endif %}
+    </div>
+    <div class="actions">
+      <a class="btn secondary" href="/">Abbrechen</a>
+      <button type="submit" class="btn primary">Freigeben</button>
+    </div>
+  </form>
+  <form method="post" action="/admin-freigabe/code" class="row">
+    {{ csrf_input }}
+    <input type="hidden" name="weiter" value="{{ weiter }}">
+    {% if app_mode %}
+    <button type="submit" class="btn link">Stattdessen Code per E-Mail senden</button>
+    {% else %}
+    <button type="submit" class="btn link">Code per E-Mail senden</button>
+    {% if can_switch %}<a class="btn link" href="/admin-freigabe?weiter={{ weiter|urlencode }}&amp;methode=app">Stattdessen Authenticator-App verwenden</a>{% endif %}
+    {% endif %}
+  </form>
+</section>
+{% endblock %}

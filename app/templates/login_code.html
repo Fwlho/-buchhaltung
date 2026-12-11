@@ -6,15 +6,17 @@
   <h1>Bestätigungscode</h1>
   {% if app_mode %}
   <p>Bitte geben Sie den 6-stelligen Code aus Ihrer <strong>Authenticator-App</strong> ein.
-    Handy nicht zur Hand? Dann einen Ihrer <strong>Notfall-Codes</strong> (z. B. <code>abcde-fghjk</code>) eintippen.</p>
+    Handy nicht zur Hand? Dann einen Ihrer <strong>Notfall-Codes</strong> (z. B. <code>abcde-fghjk</code>) eintippen
+    oder unten einen Code per E-Mail anfordern.</p>
   {% else %}
   <p>Bitte geben Sie den 6-stelligen Code ein, den wir an <strong>{{ email }}</strong> geschickt haben.</p>
   {% endif %}
   {% if error %}<div class="notice fehler">{{ error }}</div>{% endif %}
   <form method="post" action="/login/code">
     {{ csrf_input }}
+    <input type="hidden" name="methode" value="{{ methode }}">
     <div class="field">
-      <label for="code">Code</label>
+      <label for="code">{% if app_mode %}Code aus der Authenticator-App{% else %}Code aus der E-Mail{% endif %}</label>
       <input type="text" id="code" name="code" {% if not app_mode %}inputmode="numeric" pattern="[0-9 ]*" maxlength="7"{% else %}maxlength="12"{% endif %}
              autocomplete="one-time-code" class="code-input" required autofocus>
     </div>
@@ -22,7 +24,12 @@
   </form>
   <form method="post" action="/login/code/neu" class="row">
     {{ csrf_input }}
-    {% if not app_mode %}<button type="submit" class="btn link">Neuen Code anfordern</button>{% endif %}
+    {% if app_mode %}
+    <button type="submit" class="btn link">Stattdessen Code per E-Mail senden</button>
+    {% else %}
+    <button type="submit" class="btn link">Neuen Code anfordern</button>
+    {% if can_switch %}<a href="/login/code?methode=app" class="btn link">Stattdessen Authenticator-App verwenden</a>{% endif %}
+    {% endif %}
     <a href="/login" class="btn link">Anderes Konto</a>
   </form>
 </section>

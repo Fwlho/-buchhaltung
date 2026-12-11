@@ -11,6 +11,7 @@ from app.database import get_db, utcnow
 from app.deps import TenantContext, require_module
 from app.models import Invitation, Membership, User
 from app.permissions import (
+    ASSIGNABLE_MODULES,
     EDIT,
     EXTRA_RIGHTS,
     LEVEL_LABELS,
@@ -221,7 +222,7 @@ def _matrix_page(request: Request, db: Session, ctx: TenantContext, status_code:
         perms, extras = (m.permissions, m.extra_rights) if posted is None or m.id not in posted else posted[m.id]
         rows.append({"m": m, "owner": m.role == ROLE_OWNER, "perms": perms, "extras": extras,
                      "editable": ctx.can("benutzer", edit=True) and m.role != ROLE_OWNER})
-    return render(request, "benutzer_matrix.html", status_code=status_code, rows=rows, modules=MODULES,
+    return render(request, "benutzer_matrix.html", status_code=status_code, rows=rows, modules=ASSIGNABLE_MODULES,
                   levels=LEVELS, level_labels=LEVEL_LABELS, extra_rights=EXTRA_RIGHTS, role_labels=ROLE_LABELS,
                   can_edit=ctx.can("benutzer", edit=True), errors=errors or [])
 
@@ -284,7 +285,7 @@ def reset_app(request: Request, membership_id: int, ctx: TenantContext = Depends
 def edit_form(request: Request, membership_id: int, ctx: TenantContext = Depends(users_edit),
               db: Session = Depends(get_db)):
     m = _get_membership(db, ctx, membership_id)
-    return render(request, "benutzer_bearbeiten.html", m=m, roles=ROLES, modules=MODULES, levels=LEVELS,
+    return render(request, "benutzer_bearbeiten.html", m=m, roles=ROLES, modules=ASSIGNABLE_MODULES, levels=LEVELS,
                   level_labels=LEVEL_LABELS, extra_rights=EXTRA_RIGHTS, error=None)
 
 
@@ -305,7 +306,7 @@ async def edit_save(request: Request, membership_id: int, ctx: TenantContext = D
     is_active = bool(form.get("is_active"))
 
     def fail(message: str):
-        return render(request, "benutzer_bearbeiten.html", status_code=400, m=m, roles=ROLES, modules=MODULES,
+        return render(request, "benutzer_bearbeiten.html", status_code=400, m=m, roles=ROLES, modules=ASSIGNABLE_MODULES,
                       levels=LEVELS, level_labels=LEVEL_LABELS, extra_rights=EXTRA_RIGHTS, error=message)
 
     problem = _change_problem(db, ctx, m, role, permissions, extras, is_active)

@@ -29,17 +29,8 @@
       <input type="password" id="password2" name="password2" autocomplete="new-password" required>
       {% if errors.password %}<p class="error">{{ errors.password }}</p>{% endif %}
     </div>
-    <p class="help">Zusätzlich schützt ein zweites, persönliches <strong>Admin-Passwort</strong> Einstellungen,
-      Benutzerverwaltung, Datensicherung und Firmenverwaltung. Es muss sich vom Anmelde-Passwort unterscheiden.</p>
-    <div class="field {% if errors.admin_password %}has-error{% endif %}">
-      <label for="admin_password">Admin-Passwort (mindestens 10 Zeichen)</label>
-      <input type="password" id="admin_password" name="admin_password" autocomplete="new-password" required>
-    </div>
-    <div class="field {% if errors.admin_password %}has-error{% endif %}">
-      <label for="admin_password2">Admin-Passwort wiederholen</label>
-      <input type="password" id="admin_password2" name="admin_password2" autocomplete="new-password" required>
-      {% if errors.admin_password %}<p class="error">{{ errors.admin_password }}</p>{% endif %}
-    </div>
+    <p class="help">Einstellungen, Benutzerverwaltung, Datensicherung und Firmenverwaltung geben Sie später mit
+      diesem Passwort und einem Code aus der Authenticator-App oder per E-Mail frei.</p>
     <div class="field {% if errors.firma %}has-error{% endif %}">
       <label for="firma">Name Ihrer Firma</label>
       <input type="text" id="firma" name="firma" value="{{ form.firma }}" required>
