@@ -19,7 +19,7 @@ class User(TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    # Früheres zweites Admin-Passwort – seit 11.12.2026 NICHT mehr genutzt (Freigabe mit Passwort + Code)
+    # Zweites Passwort für Admin-Bereiche (app/services/admin_freigabe.py); None = noch nicht festgelegt
     admin_password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Anmeldung per Authenticator-App (app/services/totp.py): Geheimnis verschlüsselt, aktiv ab totp_enabled_at
     totp_secret: Mapped[str | None] = mapped_column(String(300), nullable=True)

@@ -49,6 +49,8 @@ def setup_submit(
     email: str = Form(""),
     password: str = Form(""),
     password2: str = Form(""),
+    admin_password: str = Form(""),
+    admin_password2: str = Form(""),
     firma: str = Form(""),
     token: str = Form(""),
     db: Session = Depends(get_db),
@@ -65,6 +67,11 @@ def setup_submit(
     problem = password_problem(password, password2)
     if problem:
         errors["password"] = problem
+    problem = password_problem(admin_password, admin_password2)
+    if not problem and admin_password == password:
+        problem = "Das Admin-Passwort muss sich vom Anmelde-Passwort unterscheiden."
+    if problem:
+        errors["admin_password"] = problem
     if not firma.strip():
         errors["firma"] = "Bitte den Namen der ersten Firma angeben."
     if errors:
@@ -72,7 +79,7 @@ def setup_submit(
         return render(request, "ersteinrichtung.html", status_code=400, form=form, errors=errors, token=token)
 
     user = User(email=anmeldung.normalize_email(email), name=name.strip(),
-                password_hash=hash_password(password),
+                password_hash=hash_password(password), admin_password_hash=hash_password(admin_password),
                 is_platform_admin=True)
     db.add(user)
     db.flush()
@@ -86,7 +93,7 @@ def setup_submit(
     # Direkt anmelden: Die Person sitzt am Rechner und hat gerade das Passwort vergeben.
     token_value = anmeldung.complete_login(db, user, request)
     db.flush()
-    admin_freigabe.unlock(anmeldung.find_session(db, token_value))  # Person hat gerade das Passwort vergeben
+    admin_freigabe.unlock(anmeldung.find_session(db, token_value))  # Admin-Passwort gerade vergeben
     db.commit()
     response = redirect("/einrichtung", "Willkommen! Bitte richten Sie jetzt Ihre Firma ein.")
     anmeldung.set_session_cookie(response, token_value)

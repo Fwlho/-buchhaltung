@@ -19,7 +19,7 @@
       <tr>
         <th class="sticky">Person</th>
         <th>Rolle</th>
-        <th title="Einstellungen, Benutzerverwaltung, Datensicherung – nur für Inhaber">Admin-Bereiche</th>
+        <th title="Zweites Passwort für Einstellungen, Benutzer, Datensicherung – nur Inhaber">Admin-Passwort</th>
         {% for key, label in modules %}<th>{{ label }}</th>{% endfor %}
         {% for key, label in extra_rights %}<th class="extra">{{ label }}</th>{% endfor %}
       </tr>
@@ -34,7 +34,7 @@
         {% if row.editable %}<input type="hidden" name="zeile_{{ m.id }}" value="1">{% endif %}
       </th>
       <td>{{ role_labels.get(m.role, m.role) }}</td>
-      <td class="center">{% if row.owner %}<span class="badge ok">ja</span>{% else %}<span class="badge">nein</span>{% endif %}</td>
+      <td class="center">{% if not row.owner %}–{% elif m.user.admin_password_hash %}<span class="badge ok">gesetzt</span>{% else %}<span class="badge">noch nicht</span>{% endif %}</td>
       {% for key, label in modules %}
         {% set level = 'bearbeiten' if row.owner else row.perms.get(key, 'keine') %}
         <td class="center lvl-{{ level }}">

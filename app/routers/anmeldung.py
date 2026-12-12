@@ -3,12 +3,13 @@
 Mit eingerichteter App ist sie Standard; auf der Code-Seite lässt sich auf E-Mail wechseln und zurück
 (``?methode=email|app``, app/services/zweiter_faktor.py). Ohne App immer E-Mail."""
 from fastapi import APIRouter, Depends, Form, Request
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import current_session, public
 from app.models import User, UserSession
+from app.security import hash_password, password_problem
 from app.services import anmeldung as svc
 from app.services import audit, totp
 from app.services import zweiter_faktor as faktor
@@ -35,7 +36,7 @@ def login_form(request: Request, db: Session = Depends(get_db)):
 @router.get("/abgelaufen", dependencies=[Depends(public)])
 def expired(request: Request, weiter: str = "/", bereich: str = "", db: Session = Depends(get_db)):
     """Ziel des automatischen Neuladens nach Ablauf der Zeit (``base.html``). Prüft OHNE die Sitzung zu
-    verlängern: abgelaufen -> Anmeldung bzw. Admin-Freigabe; sonst (Aktivität in einem anderen Fenster) zurück."""
+    verlängern: abgelaufen -> Anmeldung bzw. Admin-Passwort; sonst (Aktivität in einem anderen Fenster) zurück."""
     from app.services import admin_freigabe
 
     target = admin_freigabe.safe_next(weiter)
@@ -137,6 +138,77 @@ def code_resend(request: Request, db: Session = Depends(get_db)):
     db.commit()
     return redirect(f"/login/code?methode={faktor.EMAIL}", message,
                     {"gesendet": "ok", "wartezeit": "hinweis"}.get(status, "fehler"))
+
+
+# ------------------------------------------------------- Passwort vergessen
+# Entschieden 11.12.2026: Code an die hinterlegte E-Mail-Adresse, dann neues Passwort. Die Antwort verrät nie, ob es
+# ein Konto mit dieser Adresse gibt. Danach enden alle Anmeldungen der Person; anmelden wie gewohnt (Passwort + Code).
+FORGOT_SENT = ("Falls ein Konto mit dieser E-Mail-Adresse besteht, wurde ein Bestätigungscode dorthin gesendet "
+               "(gültig {minuten} Minuten).")
+
+
+def _forgot_page(request: Request, step: str, email: str = "", status_code: int = 200, **extra):
+    return render(request, "passwort_vergessen.html", status_code=status_code, step=step, email=email,
+                  errors=extra.pop("errors", {}), **extra)
+
+
+@router.get("/passwort-vergessen", dependencies=[Depends(public)])
+def forgot_form(request: Request, email: str = ""):
+    return _forgot_page(request, "email", email=email)
+
+
+@router.post("/passwort-vergessen", dependencies=[Depends(public)])
+def forgot_send(request: Request, email: str = Form(""), db: Session = Depends(get_db)):
+    ip = svc.client_ip(request)
+    if svc.lock_remaining(db, ip, email):
+        return _forgot_page(request, "email", email=email, status_code=429,
+                            errors={"email": "Zu viele Fehlversuche. Bitte später erneut versuchen."})
+    if not svc.normalize_email(email):
+        return _forgot_page(request, "email", status_code=400, errors={"email": "Bitte Ihre E-Mail-Adresse angeben."})
+    user = db.scalar(select(User).where(User.email == svc.normalize_email(email)))
+    if user is not None and user.is_active:
+        status, message = svc.send_login_code(db, user, purpose="passwort")
+        db.commit()
+        if status == "fehler":
+            return _forgot_page(request, "email", email=email, status_code=503, errors={"email": message})
+        audit.log(db, action="passwort_vergessen_code", entity="benutzer", entity_id=user.id, user_id=user.id, ip=ip)
+        db.commit()
+    minutes = int(svc.CODE_TTL.total_seconds() // 60)
+    return _forgot_page(request, "code", email=svc.normalize_email(email), info=FORGOT_SENT.format(minuten=minutes))
+
+
+@router.post("/passwort-vergessen/neu", dependencies=[Depends(public)])
+def forgot_reset(
+    request: Request,
+    email: str = Form(""),
+    code: str = Form(""),
+    password: str = Form(""),
+    password2: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    ip = svc.client_ip(request)
+    email = svc.normalize_email(email)
+    if svc.lock_remaining(db, ip, email):
+        return _forgot_page(request, "code", email=email, status_code=429,
+                            errors={"code": "Zu viele Fehlversuche. Bitte später erneut versuchen."})
+    problem = password_problem(password, password2)
+    if problem:
+        return _forgot_page(request, "code", email=email, status_code=400, errors={"password": problem})
+    user = db.scalar(select(User).where(User.email == email))
+    ok, message = (False, "Der Code ist falsch.") if user is None or not user.is_active else \
+        svc.check_login_code(db, user, code)
+    if not ok:
+        svc.register_failure(db, ip, email)
+        db.commit()
+        return _forgot_page(request, "code", email=email, status_code=401, errors={"code": message})
+    user.password_hash = hash_password(password)
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))   # alle Anmeldungen beenden
+    svc.clear_failures(db, ip, email)
+    audit.log(db, action="passwort_zurueckgesetzt", entity="benutzer", entity_id=user.id, user_id=user.id, ip=ip)
+    db.commit()
+    response = redirect("/login", "Ihr neues Passwort ist gespeichert. Bitte melden Sie sich damit an.")
+    response.delete_cookie(svc.SESSION_COOKIE, path="/")
+    return response
 
 
 @router.post("/logout", dependencies=[Depends(public)])

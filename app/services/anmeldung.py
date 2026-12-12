@@ -182,8 +182,9 @@ def _branding(db: Session, tenant_id: int | None) -> dict:
     return {"firma": name, "farbe": values.get("design.akzentfarbe") or "#1f5fbf", "adresse": adresse}
 
 
-def send_login_code(db: Session, user: User) -> tuple[str, str]:
+def send_login_code(db: Session, user: User, purpose: str = "anmeldung") -> tuple[str, str]:
     """Erzeugt einen 6-stelligen Code und schickt ihn an die E-Mail des Benutzers.
+    ``purpose``: "anmeldung" oder "passwort" (Passwort vergessen) – ändert nur den Text der E-Mail.
     Gibt (status, meldung) zurück; status ist "gesendet", "wartezeit" oder "fehler"."""
     now = utcnow()
     last = db.scalar(
@@ -200,11 +201,12 @@ def send_login_code(db: Session, user: User) -> tuple[str, str]:
 
     tenant_id = default_tenant_id(db, user)
     minutes = int(CODE_TTL.total_seconds() // 60)
-    ctx = {"code": code, "minuten": minutes, **_branding(db, tenant_id)}
+    zweck = "zum Zurücksetzen Ihres Passworts" if purpose == "passwort" else "zur Anmeldung"
+    ctx = {"code": code, "minuten": minutes, "zweck": zweck, **_branding(db, tenant_id)}
     text = (
-        f"Ihr Bestätigungscode lautet: {code}\n\n"
+        f"Ihr Bestätigungscode {zweck} lautet: {code}\n\n"
         f"Der Code ist {minutes} Minuten gültig.\n\n"
-        "Falls Sie sich nicht gerade anmelden, ignorieren Sie diese E-Mail."
+        "Falls Sie das nicht selbst angefordert haben, ignorieren Sie diese E-Mail."
     )
     html = templates.get_template("emails/login_code.html").render(ctx)
     try:

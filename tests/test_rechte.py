@@ -2,7 +2,7 @@ from sqlalchemy import select
 
 from app.models import Membership, Tenant, User
 from app.permissions import EDIT, MODULE_KEYS, NONE, READ, has_module, role_template
-from tests.conftest import PASSWORD, admin_freigabe, complete_wizard, ersteinrichtung, link_from, new_client, post
+from tests.conftest import ADMIN_PASSWORD, PASSWORD, admin_freigabe, complete_wizard, ersteinrichtung, link_from, new_client, post
 
 
 def _invite(client, outbox, email: str, role: str):
@@ -10,7 +10,8 @@ def _invite(client, outbox, email: str, role: str):
     assert "Einladungs-Link" in r.text, r.text
     c = new_client()
     c.get(link_from(outbox, email))
-    r = post(c, link_from(outbox, email), {"name": "Neu", "password": PASSWORD, "password2": PASSWORD})
+    r = post(c, link_from(outbox, email), {"name": "Neu", "password": PASSWORD, "password2": PASSWORD,
+                                           "admin_password": ADMIN_PASSWORD, "admin_password2": ADMIN_PASSWORD})
     assert r.status_code == 200, r.text
     admin_freigabe(c)
     return c

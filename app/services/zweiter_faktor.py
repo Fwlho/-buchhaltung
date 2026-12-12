@@ -1,4 +1,4 @@
-"""Zweiter Faktor bei Anmeldung und Admin-Freigabe: Authenticator-App oder Code per E-Mail.
+"""Zweiter Faktor bei Anmeldung und „Admin-Passwort vergessen“: Authenticator-App oder Code per E-Mail.
 
 Entschieden 11.12.2026: Wer eine Authenticator-App eingerichtet hat, bekommt sie als Standard angeboten,
 kann aber jederzeit auf einen Code per E-Mail wechseln (und zurück). Ohne eingerichtete App immer E-Mail.

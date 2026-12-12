@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Passwort vergessen{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Passwort vergessen</h1>
+  {% if step == "email" %}
+  <p>Geben Sie die E-Mail-Adresse Ihres Kontos ein. Wir schicken Ihnen einen Bestätigungscode, mit dem Sie ein neues
+     Passwort festlegen.</p>
+  <form method="post" action="/passwort-vergessen" novalidate>
+    {{ csrf_input }}
+    <div class="field {% if errors.email %}has-error{% endif %}">
+      <label for="email">E-Mail-Adresse</label>
+      <input type="email" id="email" name="email" value="{{ email }}" autocomplete="username" required autofocus>
+      {% if errors.email %}<p class="error">{{ errors.email }}</p>{% endif %}
+    </div>
+    <div class="actions">
+      <a href="/login" class="btn secondary">Zurück zur Anmeldung</a>
+      <button type="submit" class="btn primary">Code senden</button>
+    </div>
+  </form>
+  {% else %}
+  {% if info %}<div class="notice ok" role="status">{{ info }}</div>{% endif %}
+  <form method="post" action="/passwort-vergessen/neu" novalidate>
+    {{ csrf_input }}
+    <input type="hidden" name="email" value="{{ email }}">
+    <p>Code für <strong>{{ email }}</strong></p>
+    <div class="field {% if errors.code %}has-error{% endif %}">
+      <label for="code">Code aus der E-Mail</label>
+      <input type="text" id="code" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7"
+             autocomplete="one-time-code" class="code-input" required autofocus>
+      {% if errors.code %}<p class="error">{{ errors.code }}</p>{% endif %}
+    </div>
+    <div class="field {% if errors.password %}has-error{% endif %}">
+      <label for="password">Neues Passwort (mindestens 10 Zeichen)</label>
+      <input type="password" id="password" name="password" autocomplete="new-password" required>
+    </div>
+    <div class="field {% if errors.password %}has-error{% endif %}">
+      <label for="password2">Neues Passwort wiederholen</label>
+      <input type="password" id="password2" name="password2" autocomplete="new-password" required>
+      {% if errors.password %}<p class="error">{{ errors.password }}</p>{% endif %}
+    </div>
+    <div class="actions"><button type="submit" class="btn primary">Neues Passwort speichern</button></div>
+  </form>
+  <form method="post" action="/passwort-vergessen" class="row">
+    {{ csrf_input }}
+    <input type="hidden" name="email" value="{{ email }}">
+    <button type="submit" class="btn link">Neuen Code senden</button>
+    <a href="/login" class="btn link">Zurück zur Anmeldung</a>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

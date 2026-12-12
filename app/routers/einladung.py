@@ -1,4 +1,7 @@
-"""Einladung annehmen: Passwort festlegen (neues Konto) bzw. mit bestehendem Konto bestätigen."""
+"""Einladung annehmen: Passwort festlegen (neues Konto) bzw. mit bestehendem Konto bestätigen.
+
+Nur bei Einladungen als Inhaber/in wird zusätzlich das Admin-Passwort festgelegt (entschieden 11.12.2026) –
+Mitarbeiter, Buchhaltung und Steuerberater sehen diese Felder nie."""
 from fastapi import APIRouter, Depends, Form, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,7 +10,8 @@ from app.database import get_db, utcnow
 from app.deps import public
 from app.models import Invitation, User
 from app.security import hash_password, password_problem, verify_password
-from app.services import anmeldung, audit, firmen
+from app.permissions import ROLE_OWNER
+from app.services import admin_freigabe, anmeldung, audit, firmen
 from app.templating import redirect, render
 
 router = APIRouter()
@@ -15,7 +19,8 @@ router = APIRouter()
 
 def _context(db: Session, inv: Invitation) -> dict:
     existing = db.scalar(select(User).where(User.email == inv.email))
-    return {"inv": inv, "existing": existing, "tenant_name": inv.tenant.name}
+    ask_admin = inv.role == ROLE_OWNER and (existing is None or not admin_freigabe.has_password(existing))
+    return {"inv": inv, "existing": existing, "tenant_name": inv.tenant.name, "ask_admin": ask_admin}
 
 
 @router.get("/einladung/{token}", name="invitation_form", dependencies=[Depends(public)])
@@ -33,6 +38,8 @@ def invitation_accept(
     name: str = Form(""),
     password: str = Form(""),
     password2: str = Form(""),
+    admin_password: str = Form(""),
+    admin_password2: str = Form(""),
     db: Session = Depends(get_db),
 ):
     inv = anmeldung.find_invitation(db, token)
@@ -56,6 +63,12 @@ def invitation_accept(
         problem = password_problem(password, password2)
         if problem:
             errors["password"] = problem
+    if ctx["ask_admin"]:
+        problem = password_problem(admin_password, admin_password2)
+        if not problem and admin_password == password:
+            problem = "Das Admin-Passwort muss sich vom Anmelde-Passwort unterscheiden."
+        if problem:
+            errors["admin_password"] = problem
     if errors:
         return render(request, "einladung.html", status_code=400, token=token, errors=errors, name=name, **ctx)
 
@@ -63,6 +76,8 @@ def invitation_accept(
         user = User(email=inv.email, name=name.strip(), password_hash=hash_password(password))
         db.add(user)
         db.flush()
+    if ctx["ask_admin"]:
+        user.admin_password_hash = hash_password(admin_password)
     firmen.add_membership(db, user, inv.tenant_id, inv.role, inv.permissions, inv.extra_rights)
     inv.accepted_at = utcnow()
     user.last_tenant_id = inv.tenant_id
@@ -72,6 +87,9 @@ def invitation_accept(
     # Wer den Link aus der E-Mail hat und das Passwort kennt, ist doppelt bestätigt.
     anmeldung.end_session(db, request.cookies.get(anmeldung.SESSION_COOKIE))
     session_token = anmeldung.complete_login(db, user, request, tenant_id=inv.tenant_id)
+    if ctx["ask_admin"]:  # Admin-Passwort gerade vergeben
+        db.flush()
+        admin_freigabe.unlock(anmeldung.find_session(db, session_token))
     db.commit()
     response = redirect("/", f"Willkommen bei {inv.tenant.name}!")
     anmeldung.set_session_cookie(response, session_token)

@@ -7,6 +7,7 @@ from app.database import Base, PendingMixin, TenantContextMissing, TenantMixin, 
 from app.models import Document, Membership, StoredFile, Tenant, TenantSetting, User
 from app.services import einstellungen
 from tests.conftest import (
+    ADMIN_PASSWORD,
     PASSWORD,
     admin_freigabe,
     complete_wizard,
@@ -31,7 +32,8 @@ def _two_tenants(client, outbox, db):
     r = client_b.get(link_from(outbox, "bodo@example.org"))
     assert "Einladung zu Firma B" in r.text
     r = post(client_b, link_from(outbox, "bodo@example.org"),
-             {"name": "Bodo", "password": PASSWORD, "password2": PASSWORD})
+             {"name": "Bodo", "password": PASSWORD, "password2": PASSWORD,
+              "admin_password": ADMIN_PASSWORD, "admin_password2": ADMIN_PASSWORD})
     assert "Einrichtung Ihrer Firma" in r.text
     complete_wizard(client_b, {"firma": {"firma.name": "Bodo GmbH", "firma.rechtsform": "GmbH"}})
     admin_freigabe(client_b)

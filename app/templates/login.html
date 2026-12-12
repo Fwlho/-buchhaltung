@@ -15,8 +15,11 @@
       <label for="password">Passwort</label>
       <input type="password" id="password" name="password" autocomplete="current-password" required>
     </div>
-    <div class="actions"><button type="submit" class="btn primary">Weiter</button></div>
+    <div class="actions">
+      <a href="/passwort-vergessen" class="btn link">Passwort vergessen?</a>
+      <button type="submit" class="btn primary">Weiter</button>
+    </div>
   </form>
-  <p class="help">Nach dem Passwort erhalten Sie einen Bestätigungscode per E-Mail.</p>
+  <p class="help">Nach dem Passwort geben Sie einen Code aus Ihrer Authenticator-App oder aus einer E-Mail ein.</p>
 </section>
 {% endblock %}

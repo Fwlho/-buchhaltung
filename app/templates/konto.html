@@ -90,17 +90,37 @@
 </section>
 {% if admin_possible %}
 <section class="card">
-  <h2>Admin-Bereiche</h2>
-  <p class="help">Einstellungen, Benutzerverwaltung, Datensicherung und Firmenverwaltung geben Sie mit Ihrem
-    Anmelde-Passwort und einem Code aus der Authenticator-App oder per E-Mail frei. Ein eigenes Admin-Passwort gibt es nicht.</p>
-  {% if admin_open %}
-  <form method="post" action="/admin-freigabe/sperren" class="row">
+  <h2>Admin-Passwort</h2>
+  <p class="help">Zweites, persönliches Passwort für Einstellungen, Benutzerverwaltung, Datensicherung und
+    Firmenverwaltung. Es muss sich vom Anmelde-Passwort unterscheiden.</p>
+  {% if nav_user.admin_password_hash %}
+  <form method="post" action="/konto/admin-passwort" novalidate>
     {{ csrf_input }}
-    <span class="badge ok">freigegeben</span>
+    <div class="field {% if errors.old_admin_password %}has-error{% endif %}">
+      <label for="old_admin_password">Bisheriges Admin-Passwort</label>
+      <input type="password" id="old_admin_password" name="old_admin_password" autocomplete="off" required>
+      {% if errors.old_admin_password %}<p class="error">{{ errors.old_admin_password }}</p>{% endif %}
+    </div>
+    <div class="field {% if errors.admin_password %}has-error{% endif %}">
+      <label for="admin_password">Neues Admin-Passwort (mindestens 10 Zeichen)</label>
+      <input type="password" id="admin_password" name="admin_password" autocomplete="new-password" required>
+    </div>
+    <div class="field {% if errors.admin_password %}has-error{% endif %}">
+      <label for="admin_password2">Neues Admin-Passwort wiederholen</label>
+      <input type="password" id="admin_password2" name="admin_password2" autocomplete="new-password" required>
+      {% if errors.admin_password %}<p class="error">{{ errors.admin_password }}</p>{% endif %}
+    </div>
+    <div class="actions">
+      <a class="btn link" href="/admin-passwort/vergessen?weiter=/konto">Admin-Passwort vergessen?</a>
+      <button type="submit" class="btn primary">Admin-Passwort ändern</button>
+    </div>
+  </form>
+  <form method="post" action="/admin-passwort/sperren" class="row">
+    {{ csrf_input }}
     <button type="submit" class="btn secondary">Admin-Bereiche jetzt sperren</button>
   </form>
   {% else %}
-  <p><span class="badge">gesperrt</span></p>
+  <p>Noch nicht festgelegt. <a href="/admin-passwort?weiter=/konto">Jetzt festlegen</a></p>
   {% endif %}
 </section>
 {% endif %}

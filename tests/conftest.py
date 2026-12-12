@@ -39,7 +39,7 @@ from app.database import Base, SessionLocal, get_engine  # noqa: E402
 from app.services import mail  # noqa: E402
 
 PASSWORD = "geheim-passwort-1"
-_OUTBOX: list | None = None  # zuletzt angelegter outbox-Fixture (für admin_freigabe ohne eigenen Parameter)
+ADMIN_PASSWORD = "admin-passwort-2"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -95,10 +95,7 @@ def outbox(monkeypatch):
         return Path("abgefangen.eml")
 
     monkeypatch.setattr(mail, "_write_outbox", capture)
-    global _OUTBOX
-    _OUTBOX = sent
-    yield sent
-    _OUTBOX = None
+    return sent
 
 
 @pytest.fixture
@@ -147,7 +144,8 @@ def link_from(outbox: list, email: str) -> str:
 def ersteinrichtung(c: TestClient, email: str = "chefin@example.org", firma: str = "Firma A"):
     c.get("/ersteinrichtung")
     r = post(c, "/ersteinrichtung", {"name": "Chefin", "email": email, "password": PASSWORD,
-                                      "password2": PASSWORD, "firma": firma})
+                                      "password2": PASSWORD, "admin_password": ADMIN_PASSWORD,
+                                      "admin_password2": ADMIN_PASSWORD, "firma": firma})
     assert r.status_code == 200, r.text
     return r
 
@@ -164,18 +162,18 @@ def login(c: TestClient, outbox: list, email: str, password: str = PASSWORD, adm
     return r
 
 
-def admin_freigabe(c: TestClient, password: str = PASSWORD, outbox: list | None = None):
-    """Admin-Bereiche freigeben: Anmelde-Passwort + Code per E-Mail (Tests ohne Authenticator-App).
-    Für Personen ohne Admin-Bereiche (keine Inhaber) passiert nichts."""
-    page = c.get("/admin-freigabe", follow_redirects=False)
-    if page.status_code != 200:   # 403 = kein Inhaber; Weiterleitung = erst Authenticator-App einrichten
+def admin_freigabe(c: TestClient, password: str = PASSWORD, admin_password: str = ADMIN_PASSWORD):
+    """Admin-Passwort eingeben – bzw. beim ersten Mal festlegen (mit dem Anmelde-Passwort).
+    Für Personen ohne Admin-Bereiche (keine Inhaber) bzw. ohne eingerichtete Pflicht-App passiert nichts."""
+    r = c.get("/admin-passwort", follow_redirects=False)
+    if r.status_code != 200:
         return None
-    sent = outbox if outbox is not None else _OUTBOX
-    assert sent is not None, "admin_freigabe braucht den outbox-Fixture"
-    r = post(c, "/admin-freigabe/code", {"weiter": "/"})
-    assert r.status_code == 200, r.text
-    code = re.search(r"\b(\d{6})\b", [m for m in sent if "Bestätigungscode" in m["subject"]][-1]["text"]).group(1)
-    r = post(c, "/admin-freigabe", {"password": password, "code": code, "methode": "email"})
+    page = r.text
+    if "Admin-Passwort festlegen" in page:
+        r = post(c, "/admin-passwort/festlegen", {"login_password": password, "password": admin_password,
+                                                  "password2": admin_password})
+    else:
+        r = post(c, "/admin-passwort", {"password": admin_password})
     assert r.status_code == 200, r.text
     return r
 

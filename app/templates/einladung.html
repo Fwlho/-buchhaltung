@@ -30,6 +30,19 @@
         {% if errors.password %}<p class="error">{{ errors.password }}</p>{% endif %}
       </div>
     {% endif %}
+    {% if ask_admin %}
+      <p class="help">Als Inhaber/in schützen Sie Einstellungen, Benutzerverwaltung und Datensicherung zusätzlich mit
+        einem persönlichen <strong>Admin-Passwort</strong>. Es muss sich vom Anmelde-Passwort unterscheiden.</p>
+      <div class="field {% if errors.admin_password %}has-error{% endif %}">
+        <label for="admin_password">Admin-Passwort (mindestens 10 Zeichen)</label>
+        <input type="password" id="admin_password" name="admin_password" autocomplete="new-password" required>
+      </div>
+      <div class="field {% if errors.admin_password %}has-error{% endif %}">
+        <label for="admin_password2">Admin-Passwort wiederholen</label>
+        <input type="password" id="admin_password2" name="admin_password2" autocomplete="new-password" required>
+        {% if errors.admin_password %}<p class="error">{{ errors.admin_password }}</p>{% endif %}
+      </div>
+    {% endif %}
     <div class="actions"><button type="submit" class="btn primary">Einladung annehmen</button></div>
   </form>
 </section>

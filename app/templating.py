@@ -92,7 +92,7 @@ def csrf_input(request: Request) -> Markup:
 
 def _refresh(request: Request) -> tuple[int, str]:
     """Automatisches Neuladen, sobald die Anmeldung (30 Min.) bzw. die Admin-Freigabe (5 Min.) ohne Aktivität
-    abläuft – dann steht die Anmelde- bzw. Admin-Freigabe-Seite da statt der Daten (ohne JavaScript)."""
+    abläuft – dann steht die Anmelde- bzw. Admin-Passwort-Seite da statt der Daten (ohne JavaScript)."""
     from app.services import admin_freigabe, anmeldung
 
     admin = bool(getattr(request.state, "admin_area", False))

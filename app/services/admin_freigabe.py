@@ -1,25 +1,26 @@
-"""Admin-Freigabe für die Admin-Bereiche: eigenes Anmelde-Passwort + Code aus der Authenticator-App
-oder per E-Mail (kein zweites Admin-Passwort mehr, entschieden 11.12.2026).
+"""Admin-Freigabe: zweites, persönliches Passwort für die Admin-Bereiche.
 
 Geschützt sind Firmenverwaltung (Plattform-Admin), Einstellungen (mit Datensicherung) und
-Benutzerverwaltung – die Prüfung sitzt zentral in app/deps.py (``ADMIN_MODULES``); zugänglich nur für
-Inhaber/innen und den Plattform-Admin. Nach richtiger Eingabe gilt die Freigabe nur für diese Sitzung und läuft nach ``IDLE``
+Benutzerverwaltung – die Prüfung sitzt zentral in app/deps.py (``ADMIN_MODULES``). Nur für Inhaber/innen
+und den Plattform-Admin (``may_unlock``).
+Nach richtiger Eingabe gilt die Freigabe nur für diese Sitzung und läuft nach ``IDLE``
 ohne Nutzung eines Admin-Bereichs ab. Fehlversuche sperren die Eingabe vorübergehend.
 """
 from datetime import timedelta
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import Request
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.database import utcnow
 from app.models import LoginThrottle, User, UserSession
-from app.security import verify_password
+from app.security import hash_password, password_problem, verify_password
 
 IDLE = timedelta(minutes=5)       # Admin-Bereiche schließen nach 5 Min. ohne Nutzung (25.11.2026)
 MAX_FAILURES = 5
 LOCK = timedelta(minutes=15)
-PAGE = "/admin-freigabe"
+PAGE = "/admin-passwort"
 
 
 # ---------------------------------------------------------------- Freigabe
@@ -68,17 +69,39 @@ def safe_next(url: str | None) -> str:
 
 # ------------------------------------------------------------- Berechtigt
 def may_unlock(db: Session, user: User) -> bool:
-    """Admin-Bereiche gibt es nur für Inhaber/innen einer Firma und den Plattform-Admin –
-    Mitarbeiter, Buchhaltung und Steuerberater bekommen keine Freigabe-Abfrage zu sehen."""
+    """Admin-Passwort und Admin-Bereiche gibt es nur für Inhaber/innen einer Firma und den Plattform-Admin
+    (entschieden 11.12.2026) – Mitarbeiter, Buchhaltung und Steuerberater sehen davon nichts."""
     from app.permissions import ROLE_OWNER
     from app.services.anmeldung import active_memberships
 
-    return user.is_platform_admin or any(m.role == ROLE_OWNER for m in active_memberships(db, user))
+    return bool(user.is_platform_admin) or any(m.role == ROLE_OWNER for m in active_memberships(db, user))
 
 
-def check_password(user: User, password: str) -> bool:
-    """Anmelde-Passwort prüfen (es gibt kein eigenes Admin-Passwort mehr, entschieden 11.12.2026)."""
-    return verify_password(user.password_hash, password or "")
+# ---------------------------------------------------------------- Passwort
+def has_password(user: User) -> bool:
+    return bool(user.admin_password_hash)
+
+
+def check(user: User, password: str) -> bool:
+    return has_password(user) and verify_password(user.admin_password_hash, password or "")
+
+
+def new_password_problem(user: User, password: str, repeat: str) -> str | None:
+    problem = password_problem(password, repeat)
+    if problem:
+        return problem
+    if verify_password(user.password_hash, password):
+        return "Das Admin-Passwort muss sich vom Anmelde-Passwort unterscheiden."
+    return None
+
+
+def set_password(db: Session, user: User, password: str, keep_session: UserSession | None = None) -> None:
+    """Neues Admin-Passwort; Freigaben anderer Sitzungen dieses Benutzers enden."""
+    user.admin_password_hash = hash_password(password)
+    stmt = update(UserSession).where(UserSession.user_id == user.id)
+    if keep_session is not None:
+        stmt = stmt.where(UserSession.id != keep_session.id)
+    db.execute(stmt.values(admin_until=None))
 
 
 # ------------------------------------------------------ Fehlversuch-Sperre
