@@ -50,13 +50,24 @@ Diese Datei enthält nur die Arbeitsregeln und wird bei Struktur- oder Konzeptä
   Unterabfragen/Aliasen ohne ORM-Klasse werden abgelehnt. Belege aus dem Prüfbereich laden: `belege.get()`.
 - `app/deps.py` – Schutz-Abhängigkeiten: `public`, `require_user`, `require_platform_admin`,
   `require_module(modul, edit=…)`. Jede Route braucht eine (Test `tests/test_routen_schutz.py`). CSRF global.
-- **Admin-Passwort** (zweites, persönliches Passwort): Firmenverwaltung und die Module in `deps.ADMIN_MODULES`
-  (`einstellungen` inkl. Datensicherung, `benutzer`) verlangen eine Freigabe je Sitzung (`sessions.admin_until`,
-  **5 Min.** ohne Nutzung, `require_admin_unlock`) – nicht während der ersten Einrichtung. Logik
-  `app/services/admin_freigabe.py`, Seiten `app/routers/admin_freigabe.py` (`/admin-passwort`: festlegen mit
-  Anmelde-Passwort, eingeben, vergessen per E-Mail-Code + Anmelde-Passwort, sperren), Ändern unter `/konto`.
-  Muss sich vom Anmelde-Passwort unterscheiden; 5 Fehlversuche = 15 Min. Sperre. Ersteinrichtung fragt es mit ab.
-  Tests: `login(..., admin=True)` gibt automatisch frei, Helfer `admin_freigabe(c)`; `tests/test_admin_passwort.py`.
+- **Admin-Passwort** (zweites, persönliches Passwort, **nur für Inhaber** – entschieden 11.12.2026): Firmenverwaltung und
+  die Module in `permissions.ADMIN_MODULES` (`einstellungen` inkl. Datensicherung, `benutzer`) gibt es nur für die Rolle
+  Inhaber bzw. den Plattform-Admin (`has_module` liefert sonst immer False, `clean_permissions` setzt sie auf „keine“,
+  Rechte-Seiten zeigen nur `ASSIGNABLE_MODULES`; `admin_freigabe.may_unlock` sperrt alle `/admin-passwort`-Seiten und
+  `/konto/admin-passwort` mit 403). Freigabe je Sitzung (`sessions.admin_until`, **5 Min.** ohne Nutzung,
+  `require_admin_unlock`) – nicht während der ersten Einrichtung. Logik `app/services/admin_freigabe.py`, Seiten
+  `app/routers/admin_freigabe.py` (`/admin-passwort`: festlegen mit Anmelde-Passwort, eingeben, vergessen per Code aus
+  App oder E-Mail + Anmelde-Passwort, sperren), Ändern unter `/konto`. Ersteinrichtung und **Einladung als Inhaber**
+  (`einladung.py`, `ask_admin`) fragen es gleich mit ab; andere Rollen sehen es nie. Muss sich vom Anmelde-Passwort
+  unterscheiden; 5 Fehlversuche = 15 Min. Sperre. Tests: `login(..., admin=True)` gibt automatisch frei, Helfer
+  `admin_freigabe(c)`; `tests/test_admin_passwort.py`.
+- **Passwort vergessen** (Anmeldeseite, entschieden 11.12.2026): `/passwort-vergessen` (in `app/routers/anmeldung.py`) →
+  Code an die hinterlegte E-Mail (`send_login_code(..., purpose="passwort")`, Antwort verrät nie, ob das Konto existiert)
+  → `/passwort-vergessen/neu` (Code + neues Passwort, Fehlversuch-Sperre wie Login) → alle Sitzungen enden. Tests
+  `tests/test_passwort_vergessen.py`.
+- **Zweiter Faktor bei der Anmeldung** (`app/services/zweiter_faktor.py`, entschieden 11.12.2026): App ist Standard, wenn
+  eingerichtet; auf `/login/code` Wechsel per `?methode=email|app` (E-Mail-Code über `/login/code/neu`). Ohne App immer
+  E-Mail. Tests `tests/test_zweiter_faktor.py`.
 - **Sitzungs-Regeln** (verschärft 25.11.2026): Abmeldung nach **30 Min.** ohne Aktivität (`anmeldung.SESSION_IDLE`),
   Admin-Freigabe 5 Min.; beim Programmstart enden ALLE Anmeldungen (`app/services/neustart.py`, aus `run.py` und im
   Docker-CMD). `base.html` lädt per `<meta http-equiv="refresh">` nach Ablauf nach `/abgelaufen` (prüft mit
@@ -234,7 +245,7 @@ Diese Datei enthält nur die Arbeitsregeln und wird bei Struktur- oder Konzeptä
 - **Authenticator-App (TOTP)** (`app/services/totp.py`, entschieden 11.11.2026): RFC 6238 selbst umgesetzt, QR als SVG über
   reportlab (`/konto/app/qr.svg`); Einrichten unter `/konto` (Passwort → QR → erster Code → 8 Notfall-Codes, nur als SHA-256
   gespeichert). Felder `users.totp_*` (Geheimnis Fernet-verschlüsselt, `totp_last_step` gegen Wiederverwenden). Mit aktiver
-  App KEIN E-Mail-Code mehr (`/login/code` prüft `totp.check`), 5 Fehlversuche = 15 Min. Sperre. Tests
+  App ist sie Standard, E-Mail-Code bleibt als Wechsel möglich (`zweiter_faktor`), 5 Fehlversuche = 15 Min. Sperre. Tests
   `tests/test_authenticator_app.py`; conftest-`login()` funktioniert nur ohne App.
 - `app/services/mail.py` – System-Mails; lokal ohne SMTP → `.eml` in `data/mail_ausgang/` + Konsole.
 - **Verschlüsselte Ablage** (`app/services/tresor.py`, entschieden 11.11.2026): jede gespeicherte Datei AES-256-GCM, je

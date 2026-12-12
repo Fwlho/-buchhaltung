@@ -88,6 +88,7 @@
     </form>
   {% endif %}
 </section>
+{% if admin_possible %}
 <section class="card">
   <h2>Admin-Passwort</h2>
   <p class="help">Zweites, persönliches Passwort für Einstellungen, Benutzerverwaltung, Datensicherung und
@@ -122,4 +123,5 @@
   <p>Noch nicht festgelegt. <a href="/admin-passwort?weiter=/konto">Jetzt festlegen</a></p>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

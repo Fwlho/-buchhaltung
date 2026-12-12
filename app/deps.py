@@ -7,8 +7,9 @@ Jede Route MUSS genau eine Schutz-Abhängigkeit haben:
   - ``require_module(...)``    angemeldet + aktive Firma + Modulrecht
 Ein Test (tests/test_routen_schutz.py) prüft das für alle Routen automatisch.
 
-Admin-Bereiche (Firmenverwaltung und die Module in ``ADMIN_MODULES``) verlangen zusätzlich das
-persönliche Admin-Passwort (app/services/admin_freigabe.py) – außer während der ersten Einrichtung.
+Admin-Bereiche (Firmenverwaltung und die Module in ``ADMIN_MODULES``) gibt es nur für Inhaber bzw. den
+Plattform-Admin. Sie verlangen zusätzlich das persönliche Admin-Passwort (app/services/admin_freigabe.py) – außer
+während der ersten Einrichtung.
 """
 from dataclasses import dataclass, field
 
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Membership, Tenant, User, UserSession
-from app.permissions import has_extra, has_module
+from app.permissions import ADMIN_MODULES, has_extra, has_module
 from app.security import constant_equal
 from app.config import get_settings
 from app.services import admin_freigabe, totp
@@ -26,8 +27,7 @@ from app.services.anmeldung import SESSION_COOKIE, active_memberships, find_sess
 from app.templating import CSRF_COOKIE, CSRF_FIELD
 
 
-# Module, die nur nach Eingabe des Admin-Passworts erreichbar sind (Datensicherung gehört zu „einstellungen“)
-ADMIN_MODULES = {"einstellungen", "benutzer"}
+# ADMIN_MODULES (aus app/permissions.py): nur Inhaber, nur nach Eingabe des Admin-Passworts (Datensicherung gehört zu „einstellungen“)
 # Ohne eingerichtete Authenticator-App (Pflicht, entschieden 25.11.2026) sind nur diese Seiten erreichbar
 APP_SETUP_PATHS = {"/konto", "/konto/app/einrichten", "/konto/app/qr.svg", "/konto/app/bestaetigen", "/logout"}
 APP_SETUP_PAGE = "/konto?app=pflicht"

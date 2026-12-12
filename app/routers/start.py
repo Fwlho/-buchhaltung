@@ -5,7 +5,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import delete
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.config import get_settings
 from app.database import get_db
@@ -121,7 +121,8 @@ def change_password(
 def _account(request: Request, user: User, status_code: int = 200, **extra):
     return render(request, "konto.html", status_code=status_code, errors=extra.pop("errors", {}),
                   totp_on=totp.enabled(user), totp_required=get_settings().totp_required,
-                  totp_rest=len(user.totp_recovery or []), **extra)
+                  totp_rest=len(user.totp_recovery or []),
+                  admin_possible=admin_freigabe.may_unlock(object_session(user), user), **extra)
 
 
 @router.post("/konto/app/einrichten")
@@ -197,6 +198,8 @@ def change_admin_password(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
+    if not admin_freigabe.may_unlock(db, user):
+        raise HTTPException(403, "Ein Admin-Passwort gibt es nur für Inhaber.")
     if not admin_freigabe.has_password(user):
         return redirect(f"{admin_freigabe.PAGE}?weiter=/konto")
     errors = {}

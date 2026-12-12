@@ -163,8 +163,12 @@ def login(c: TestClient, outbox: list, email: str, password: str = PASSWORD, adm
 
 
 def admin_freigabe(c: TestClient, password: str = PASSWORD, admin_password: str = ADMIN_PASSWORD):
-    """Admin-Passwort eingeben – bzw. beim ersten Mal festlegen (mit dem Anmelde-Passwort)."""
-    page = c.get("/admin-passwort").text
+    """Admin-Passwort eingeben – bzw. beim ersten Mal festlegen (mit dem Anmelde-Passwort).
+    Für Personen ohne Admin-Bereiche (keine Inhaber) bzw. ohne eingerichtete Pflicht-App passiert nichts."""
+    r = c.get("/admin-passwort", follow_redirects=False)
+    if r.status_code != 200:
+        return None
+    page = r.text
     if "Admin-Passwort festlegen" in page:
         r = post(c, "/admin-passwort/festlegen", {"login_password": password, "password": admin_password,
                                                   "password2": admin_password})

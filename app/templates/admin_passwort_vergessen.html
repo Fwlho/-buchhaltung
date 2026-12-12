@@ -4,7 +4,7 @@
 {% block content %}
 <section class="card">
   <h1>Admin-Passwort vergessen</h1>
-  <p>Zum Schutz brauchen Sie dafür zwei Dinge: einen <strong>Bestätigungscode per E-Mail</strong>
+  <p>Zum Schutz brauchen Sie dafür zwei Dinge: einen <strong>Code aus Ihrer Authenticator-App oder per E-Mail</strong>
      und Ihr <strong>Anmelde-Passwort</strong>. Danach legen Sie ein neues Admin-Passwort fest.</p>
   {% if info %}<div class="notice {{ info_kind }}">{{ info }}</div>{% endif %}
   {% if not code_sent %}
@@ -20,10 +20,11 @@
   <form method="post" action="/admin-passwort/vergessen" novalidate>
     {{ csrf_input }}
     <input type="hidden" name="weiter" value="{{ weiter }}">
+    <input type="hidden" name="methode" value="{{ methode }}">
     <div class="field {% if errors.code %}has-error{% endif %}">
-      <label for="code">Bestätigungscode aus der E-Mail</label>
-      <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
-             pattern="[0-9 ]*" class="code-input" required autofocus>
+      <label for="code">{% if app_mode %}Code aus der Authenticator-App (oder Notfall-Code){% else %}Bestätigungscode aus der E-Mail{% endif %}</label>
+      <input type="text" id="code" name="code" autocomplete="one-time-code"
+             {% if app_mode %}maxlength="12"{% else %}inputmode="numeric" maxlength="7" pattern="[0-9 ]*"{% endif %} class="code-input" required autofocus>
       {% if errors.code %}<p class="error">{{ errors.code }}</p>{% endif %}
     </div>
     <div class="field {% if errors.login_password %}has-error{% endif %}">
@@ -45,7 +46,12 @@
   <form method="post" action="/admin-passwort/vergessen/code" class="row">
     {{ csrf_input }}
     <input type="hidden" name="weiter" value="{{ weiter }}">
+    {% if app_mode %}
+    <button type="submit" class="btn link">Stattdessen Code per E-Mail senden</button>
+    {% else %}
     <button type="submit" class="btn link">Neuen Code anfordern</button>
+    {% if can_switch %}<a class="btn link" href="/admin-passwort/vergessen?weiter={{ weiter|urlencode }}&amp;methode=app">Stattdessen Authenticator-App verwenden</a>{% endif %}
+    {% endif %}
   </form>
   {% endif %}
 </section>

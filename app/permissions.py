@@ -32,6 +32,11 @@ MODULES: list[tuple[str, str]] = [
 ]
 MODULE_KEYS = [key for key, _ in MODULES]
 MODULE_LABELS = dict(MODULES)
+# Admin-Bereiche (Einstellungen inkl. Datensicherung, Benutzerverwaltung): nur für die Rolle Inhaber –
+# Mitarbeiter, Buchhaltung und Steuerberater sehen sie nie, auch nicht per Einzelrecht (entschieden 11.12.2026).
+ADMIN_MODULES = {"einstellungen", "benutzer"}
+# Module, deren Rechte sich je Person einstellen lassen (ohne Admin-Bereiche)
+ASSIGNABLE_MODULES = [(key, label) for key, label in MODULES if key not in ADMIN_MODULES]
 
 EXTRA_RIGHTS: list[tuple[str, str]] = [
     ("festschreiben", "Belege festschreiben und stornieren"),
@@ -78,14 +83,15 @@ def role_template(role: str) -> tuple[dict[str, str], list[str]]:
             [],
         )
     if role == "steuerberater":
-        readable = [k for k in MODULE_KEYS if k not in ("einstellungen", "benutzer")]
+        readable = [k for k in MODULE_KEYS if k not in ADMIN_MODULES]
         return _levels(read=readable), []
     raise ValueError(f"Unbekannte Rolle: {role}")
 
 
 def clean_permissions(raw: dict) -> dict[str, str]:
-    """Nur bekannte Module und Stufen übernehmen, Rest = kein Zugriff."""
-    return {key: raw.get(key) if raw.get(key) in LEVELS else NONE for key in MODULE_KEYS}
+    """Nur bekannte Module und Stufen übernehmen, Rest = kein Zugriff. Admin-Bereiche nie als Einzelrecht."""
+    return {key: raw.get(key) if raw.get(key) in LEVELS and key not in ADMIN_MODULES else NONE
+            for key in MODULE_KEYS}
 
 
 def clean_extra_rights(raw: Iterable[str]) -> list[str]:
@@ -97,6 +103,8 @@ def has_module(role: str, permissions: dict, module: str, edit: bool = False) ->
         raise ValueError(f"Unbekanntes Modul: {module}")
     if role == ROLE_OWNER:
         return True
+    if module in ADMIN_MODULES:
+        return False
     level = (permissions or {}).get(module, NONE)
     if edit:
         return level == EDIT

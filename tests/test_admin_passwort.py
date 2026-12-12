@@ -99,32 +99,69 @@ def test_fehlversuche_sperren(client, outbox):
     assert c.get("/einstellungen/firma", follow_redirects=False).status_code == 303
 
 
-def test_eingeladene_person_legt_admin_passwort_fest(client, outbox, db):
+def test_eingeladene_inhaberin_legt_admin_passwort_bei_registrierung_fest(client, outbox, db):
     _setup(client)
     post(client, "/benutzer/einladen", {"name": "Bea", "email": "bea@example.org", "role": "inhaber"})
     from tests.conftest import link_from
     c = new_client()
-    c.get(link_from(outbox, "bea@example.org"))
-    post(c, link_from(outbox, "bea@example.org"), {"name": "Bea", "password": PASSWORD, "password2": PASSWORD})
-
-    r = c.get("/einstellungen/firma")
-    assert "Admin-Passwort festlegen" in r.text
-    r = post(c, "/admin-passwort/festlegen", {"login_password": "falsch-falsch", "password": "anderes-pw-123",
-                                             "password2": "anderes-pw-123", "weiter": "/einstellungen/firma"})
-    assert r.status_code == 400 and "Anmelde-Passwort ist falsch" in r.text
-    r = post(c, "/admin-passwort/festlegen", {"login_password": PASSWORD, "password": PASSWORD,
-                                             "password2": PASSWORD, "weiter": "/einstellungen/firma"})
+    page = c.get(link_from(outbox, "bea@example.org")).text
+    assert "Admin-Passwort" in page
+    base = {"name": "Bea", "password": PASSWORD, "password2": PASSWORD}
+    r = post(c, link_from(outbox, "bea@example.org"), base)
+    assert r.status_code == 400 and "mindestens 10 Zeichen" in r.text
+    r = post(c, link_from(outbox, "bea@example.org"), {**base, "admin_password": PASSWORD, "admin_password2": PASSWORD})
     assert r.status_code == 400 and "muss sich vom Anmelde-Passwort unterscheiden" in r.text
-    r = post(c, "/admin-passwort/festlegen", {"login_password": PASSWORD, "password": "anderes-pw-123",
-                                             "password2": "anderes-pw-123", "weiter": "/einstellungen/firma"})
-    assert r.status_code == 200 and "Admin-Passwort ist festgelegt" in r.text and "Muster Service" in r.text
+    r = post(c, link_from(outbox, "bea@example.org"), {**base, "admin_password": "anderes-pw-123",
+                                                       "admin_password2": "anderes-pw-123"})
+    assert r.status_code == 200
     bea = db.scalar(select(User).where(User.email == "bea@example.org"))
     db.refresh(bea)
     assert bea.admin_password_hash and bea.admin_password_hash != bea.password_hash
-    # einmal festgelegt, kann es nicht ohne das alte Passwort erneut „festgelegt“ werden
-    r = post(c, "/admin-passwort/festlegen", {"login_password": PASSWORD, "password": "noch-eins-12345",
-                                             "password2": "noch-eins-12345"})
-    assert "Bitte geben Sie Ihr <strong>Admin-Passwort</strong> ein" in r.text
+    assert "Muster Service" in c.get("/einstellungen/firma").text   # gerade festgelegt = freigegeben
+    # später mit diesem Admin-Passwort
+    other = _fresh_login(outbox, "bea@example.org")
+    assert post(other, "/admin-passwort", {"password": "anderes-pw-123"}).status_code == 200
+
+
+def test_andere_rollen_sehen_kein_admin_passwort(client, outbox, db):
+    from tests.conftest import link_from
+    _setup(client)
+    for email, role in (("max@example.org", "mitarbeiter"), ("bea@example.org", "buchhaltung"),
+                        ("stb@example.org", "steuerberater")):
+        post(client, "/benutzer/einladen", {"name": email.split("@")[0], "email": email, "role": role})
+        c = new_client()
+        page = c.get(link_from(outbox, email)).text
+        assert "Admin-Passwort" not in page
+        r = post(c, link_from(outbox, email), {"name": "X", "password": PASSWORD, "password2": PASSWORD})
+        assert r.status_code == 200, r.text
+        user = db.scalar(select(User).where(User.email == email))
+        db.refresh(user)
+        assert user.admin_password_hash is None
+        for url in ("/admin-passwort", "/admin-passwort/vergessen"):
+            assert c.get(url).status_code == 403, (role, url)
+        assert post(c, "/admin-passwort/festlegen", {"login_password": PASSWORD, "password": "x" * 12,
+                                                     "password2": "x" * 12}).status_code == 403
+        assert post(c, "/konto/admin-passwort", {}).status_code == 403
+        for url in ADMIN_BEREICHE:
+            assert c.get(url, follow_redirects=False).status_code == 403, (role, url)
+        assert "Admin-Passwort" not in c.get("/konto").text
+        nav = c.get("/").text
+        assert 'href="/einstellungen"' not in nav and 'href="/benutzer"' not in nav
+
+
+def test_admin_passwort_vergessen_mit_authenticator_app(client, outbox, db):
+    from app.services import totp
+    _setup(client)
+    user = db.scalar(select(User).where(User.email == "chefin@example.org"))
+    secret = totp.start_setup(user)
+    totp.confirm_setup(user, totp.code_at(secret, totp.current_step()))
+    db.commit()
+    page = client.get("/admin-passwort/vergessen").text
+    assert "Code aus der Authenticator-App" in page and "Stattdessen Code per E-Mail senden" in page
+    r = post(client, "/admin-passwort/vergessen", {"code": totp.code_at(secret, totp.current_step() + 1),
+                                                   "methode": "app", "login_password": PASSWORD,
+                                                   "password": "neues-admin-pw-1", "password2": "neues-admin-pw-1"})
+    assert r.status_code == 200 and "neues Admin-Passwort" in r.text
 
 
 def test_admin_passwort_vergessen(client, outbox, db):
@@ -201,30 +238,22 @@ def test_matrix_zeigt_und_speichert_rechte(client, outbox, db):
     assert "Keine Änderungen" in post(client, "/benutzer/matrix", data).text
 
 
-def test_matrix_keine_rechte_ausweitung(client, outbox, db):
+def test_matrix_bietet_keine_admin_bereiche_an(client, outbox, db):
     _setup(client)
-    bea_client = _invite(client, outbox, "bea@example.org", "buchhaltung")
-    _invite(client, outbox, "max@example.org", "mitarbeiter")
+    _invite(client, outbox, "bea@example.org", "buchhaltung")
     bea = _membership(db, "bea@example.org")
-    perms = {**bea.permissions, "benutzer": EDIT}
+    page = client.get("/benutzer/matrix").text
+    assert f'name="p_{bea.id}_einstellungen"' not in page and f'name="p_{bea.id}_benutzer"' not in page
+    # gefälschtes Formular: Admin-Bereiche werden nie als Einzelrecht gespeichert
+    data = {f"zeile_{bea.id}": "1", **{f"p_{bea.id}_{k}": v for k, v in bea.permissions.items()},
+            f"p_{bea.id}_einstellungen": EDIT, f"p_{bea.id}_benutzer": EDIT, f"p_{bea.id}_euer": READ}
+    post(client, "/benutzer/matrix", data)
+    bea = _membership(db, "bea@example.org")
+    assert bea.permissions["einstellungen"] == NONE and bea.permissions["benutzer"] == NONE
     post(client, f"/benutzer/{bea.id}", {"role": "buchhaltung", "is_active": "1", "aktion": "speichern",
-                                         **{f"perm_{k}": v for k, v in perms.items()}})
-    m = _membership(db, "max@example.org")
-
-    # Bea darf Max kein Recht auf Einstellungen geben (hat sie selbst nicht) – nichts wird gespeichert
-    data = {f"zeile_{m.id}": "1", **{f"p_{m.id}_{k}": v for k, v in m.permissions.items()},
-            f"p_{m.id}_einstellungen": EDIT, f"p_{m.id}_euer": READ}
-    r = post(bea_client, "/benutzer/matrix", data)
-    assert r.status_code == 400 and "keine Rechte vergeben, die Sie selbst nicht haben" in r.text
-    assert _membership(db, "max@example.org").permissions["euer"] == m.permissions["euer"]
-    # … und sich nicht selbst aus der Benutzerverwaltung aussperren
-    data = {f"zeile_{bea.id}": "1", **{f"p_{bea.id}_{k}": v for k, v in perms.items()}, f"p_{bea.id}_benutzer": READ}
-    r = post(bea_client, "/benutzer/matrix", data)
-    assert r.status_code == 400 and "eigenes Recht auf die Benutzerverwaltung" in r.text
-    # Inhaber-Zeilen lassen sich auch mit gefälschtem Formular nicht ändern
-    owner = _membership(db, "chefin@example.org")
-    post(bea_client, "/benutzer/matrix", {f"zeile_{owner.id}": "1", f"p_{owner.id}_benutzer": NONE})
-    assert _membership(db, "chefin@example.org").role == "inhaber"
+                                         **{f"perm_{k}": v for k, v in bea.permissions.items()},
+                                         "perm_benutzer": EDIT})
+    assert _membership(db, "bea@example.org").permissions["benutzer"] == NONE
 
 
 def test_matrix_nur_mit_recht_benutzerverwaltung(client, outbox):

@@ -1,7 +1,8 @@
 """Admin-Freigabe: zweites, persönliches Passwort für die Admin-Bereiche.
 
 Geschützt sind Firmenverwaltung (Plattform-Admin), Einstellungen (mit Datensicherung) und
-Benutzerverwaltung – die Prüfung sitzt zentral in app/deps.py (``ADMIN_MODULES``).
+Benutzerverwaltung – die Prüfung sitzt zentral in app/deps.py (``ADMIN_MODULES``). Nur für Inhaber/innen
+und den Plattform-Admin (``may_unlock``).
 Nach richtiger Eingabe gilt die Freigabe nur für diese Sitzung und läuft nach ``IDLE``
 ohne Nutzung eines Admin-Bereichs ab. Fehlversuche sperren die Eingabe vorübergehend.
 """
@@ -64,6 +65,16 @@ def safe_next(url: str | None) -> str:
     if not url.startswith("/") or url.startswith("//") or "\\" in url or url.startswith(PAGE):
         return "/"
     return url
+
+
+# ------------------------------------------------------------- Berechtigt
+def may_unlock(db: Session, user: User) -> bool:
+    """Admin-Passwort und Admin-Bereiche gibt es nur für Inhaber/innen einer Firma und den Plattform-Admin
+    (entschieden 11.12.2026) – Mitarbeiter, Buchhaltung und Steuerberater sehen davon nichts."""
+    from app.permissions import ROLE_OWNER
+    from app.services.anmeldung import active_memberships
+
+    return bool(user.is_platform_admin) or any(m.role == ROLE_OWNER for m in active_memberships(db, user))
 
 
 # ---------------------------------------------------------------- Passwort
